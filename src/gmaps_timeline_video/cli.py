@@ -30,6 +30,7 @@ INTRO_SEC = 3.0
 OUTRO_START_FRAC = 0.90
 
 TILE_SIZE = 256
+KM_PER_MILE = 1.609344
 DEFAULT_CACHE_DIR = Path.home() / ".cache" / "gmaps-timeline-video"
 DEFAULT_TILES_DIR = DEFAULT_CACHE_DIR / "tiles_esri_satellite"
 DEFAULT_FONT_DIR = DEFAULT_CACHE_DIR / "fonts" / "barlow-condensed"
@@ -511,6 +512,13 @@ def parse_args() -> argparse.Namespace:
         help="x264 CRF quality factor (default: 20)",
     )
     parser.add_argument(
+        "--units",
+        choices=["km", "mi"],
+        default="km",
+        help="Distance units for HUD labels (default: km)",
+    )
+
+    parser.add_argument(
         "--force",
         action="store_true",
         help="Overwrite output file if it already exists",
@@ -832,12 +840,14 @@ def main() -> None:
                 fill=(210, 222, 238, 210),
             )
 
-            km_str = f"{cum_km:,.0f} km"
+            unit_suffix = "mi" if args.units == "mi" else "km"
+            unit_scale = (1.0 / KM_PER_MILE) if args.units == "mi" else 1.0
+            km_str = f"{cum_km * unit_scale:,.0f} {unit_suffix}"
             hdraw.text((64, HEIGHT - 235), km_str, font=fonts["km"], fill=(255, 220, 120, 250))
             if reveal_ease > 0.25:
                 hdraw.text(
                     (64, HEIGHT - 140),
-                    f"TOTAL: {total_km_m / 1000:,.0f} km",
+                    f"TOTAL: {(total_km_m / 1000.0) * unit_scale:,.0f} {unit_suffix}",
                     font=fonts["label"],
                     fill=(235, 242, 250, int(235 * reveal_ease)),
                 )

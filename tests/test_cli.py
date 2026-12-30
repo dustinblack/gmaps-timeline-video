@@ -209,3 +209,88 @@ def test_cli_non_overwrite_default_and_force_flag(tmp_path: Path, monkeypatch):
     assert "-n" in recorded_cmds[1]
     assert "-y" not in recorded_cmds[1]
     assert math.isfinite(cli.haversine_m(0.0, 0.0, 1.0, 1.0))
+
+
+def test_units_flag_and_hud_rendering(tmp_path: Path, monkeypatch):
+    json_path = tmp_path / "Timeline.json"
+    _write_minimal_timeline(json_path)
+    out_path = tmp_path / "units.mp4"
+
+    recorded_cmds = []
+    drawn_texts = []
+
+    class FakeStdin:
+        def write(self, data):
+            return len(data)
+
+        def close(self):
+            pass
+
+    class FakeStderr:
+        def read(self):
+            return b""
+
+        def close(self):
+            pass
+
+    class FakeProc:
+        def __init__(self, cmd):
+            recorded_cmds.append(cmd)
+            self.stdin = FakeStdin()
+            self.stderr = FakeStderr()
+
+        def wait(self):
+            return 0
+
+    orig_draw = cli.ImageDraw.ImageDraw
+
+    class RecordingDraw(orig_draw):
+        def text(self, xy, text, *args, **kwargs):
+            drawn_texts.append(text)
+            return super().text(xy, text, *args, **kwargs)
+
+    monkeypatch.setattr(cli.iio_ff, "get_ffmpeg_exe", lambda: "ffmpeg")
+    monkeypatch.setattr(subprocess, "Popen", lambda cmd, **kwargs: FakeProc(cmd))
+    monkeypatch.setattr(cli, "render_satellite_bg", lambda *a, **kw: cli.Image.new("RGB", (cli.WIDTH, cli.HEIGHT)))
+    monkeypatch.setattr(cli.ImageDraw, "Draw", lambda img: RecordingDraw(img))
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "gmaps-timeline-video",
+            str(json_path),
+            "-o",
+            str(out_path),
+            "--duration",
+            "0.1",
+            "--intro-sec",
+            "0",
+            "-q",
+        ],
+    )
+    cli.main()
+    assert any(t.endswith(" km") for t in drawn_texts)
+
+    drawn_texts.clear()
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "gmaps-timeline-video",
+            str(json_path),
+            "-o",
+            str(out_path),
+            "--force",
+            "--units",
+            "mi",
+            "--duration",
+            "0.1",
+            "--intro-sec",
+            "0",
+            "-q",
+        ],
+    )
+    cli.main()
+    assert any(t.endswith(" mi") for t in drawn_texts)
+    assert recorded_cmds
