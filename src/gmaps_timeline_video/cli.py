@@ -5,6 +5,7 @@ import argparse
 import json
 import math
 import subprocess
+import threading
 import time
 import urllib.request
 from dataclasses import dataclass
@@ -448,6 +449,11 @@ def parse_args() -> argparse.Namespace:
         help="x264 CRF quality factor (default: 20)",
     )
     parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Overwrite output file if it already exists",
+    )
+    parser.add_argument(
         "-v", "--verbose",
         action="store_true",
         help="Enable detailed progress, filtering, tile cache, and timing output",
@@ -469,6 +475,23 @@ def main() -> None:
         raise FileNotFoundError(f"Input JSON not found: {json_path}")
 
     out_path = (args.output or json_path.with_suffix(".mp4")).resolve()
+    if args.verbose and args.quiet:
+        raise ValueError("--verbose and --quiet cannot be used together.")
+    if args.duration is not None and (not math.isfinite(args.duration) or args.duration <= 0):
+        raise ValueError("--duration must be a finite positive number.")
+    if not math.isfinite(args.seconds_per_year) or args.seconds_per_year <= 0:
+        raise ValueError("--seconds-per-year must be a finite positive number.")
+    if not math.isfinite(args.intro_sec) or args.intro_sec < 0:
+        raise ValueError("--intro-sec must be a finite non-negative number.")
+    if not math.isfinite(args.privacy_radius_m) or args.privacy_radius_m < 0:
+        raise ValueError("--privacy-radius-m must be a finite non-negative number.")
+    if not math.isfinite(args.jump_threshold) or args.jump_threshold < 0:
+        raise ValueError("--jump-threshold must be a finite non-negative number.")
+    if not (0 <= args.crf <= 51):
+        raise ValueError("--crf must be between 0 and 51.")
+    if out_path.exists() and not args.force:
+        raise FileExistsError(f"Output file already exists: {out_path}. Use --force to overwrite.")
+    out_path.parent.mkdir(parents=True, exist_ok=True)
     if not args.quiet:
         print(f"Timeline renderer: reading {json_path.name}...", flush=True)
         if args.verbose:
@@ -530,9 +553,10 @@ def main() -> None:
         print(f"  CRF: {args.crf} | FFmpeg: {ffmpeg_exe}", flush=True)
         print("  Projecting Web Mercator coordinates & initializing encoder...", flush=True)
 
+    overwrite_flag = ["-y"] if args.force else ["-n"]
     cmd = [
         ffmpeg_exe,
-        "-y",
+        *overwrite_flag,
         "-f", "rawvideo",
         "-vcodec", "rawvideo",
         "-s", f"{WIDTH}x{HEIGHT}",
@@ -547,6 +571,21 @@ def main() -> None:
         str(out_path),
     ]
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+
+    stderr_chunks: List[str] = []
+
+    def _drain_stderr(pipe) -> None:
+        try:
+            data = pipe.read()
+            if data:
+                stderr_chunks.append(data.decode("utf-8", errors="replace"))
+        finally:
+            pipe.close()
+
+    stderr_thread: Optional[threading.Thread] = None
+    if proc.stderr is not None:
+        stderr_thread = threading.Thread(target=_drain_stderr, args=(proc.stderr,), daemon=True)
+        stderr_thread.start()
 
     n_wp = len(waypoints)
     cam_cx, cam_cy = merc_coords[0, 0], merc_coords[0, 1]
@@ -592,7 +631,7 @@ def main() -> None:
                 merc_coords[k, 0] - merc_coords[k - 1, 0],
                 merc_coords[k, 1] - merc_coords[k - 1, 1],
             )
-            if waypoints[k].act_type == "FLYING" or d > args.flight_weight_base * 0 + args.jump_threshold:
+            if waypoints[k].act_type == "FLYING" or d > args.jump_threshold:
                 w = args.flight_weight_base + min(d, 0.6) * args.flight_weight_slope
             else:
                 w = 1.0 + min(d, args.jump_threshold) * 2.0
@@ -777,7 +816,10 @@ def main() -> None:
                 img = Image.alpha_composite(img, title_layer)
 
             img = Image.alpha_composite(img, hud).convert("RGB")
-            proc.stdin.write(img.tobytes())
+            try:
+                proc.stdin.write(img.tobytes())
+            except (BrokenPipeError, OSError):
+                break
 
             if not args.quiet and (frame_idx % progress_interval == 0 or frame_idx == total_frames - 1):
                 elapsed = time.time() - t_start
@@ -798,11 +840,15 @@ def main() -> None:
                         flush=True,
                     )
     finally:
-        proc.stdin.close()
-        stderr_data = proc.stderr.read().decode("utf-8", errors="replace") if proc.stderr else ""
-        if proc.stderr:
-            proc.stderr.close()
+        if proc.stdin is not None:
+            try:
+                proc.stdin.close()
+            except (BrokenPipeError, OSError):
+                pass
+        if stderr_thread is not None:
+            stderr_thread.join(timeout=10)
         rc = proc.wait()
+        stderr_data = "".join(stderr_chunks)
 
     if rc != 0:
         tail = "\n".join(stderr_data.splitlines()[-20:])
