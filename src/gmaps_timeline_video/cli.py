@@ -788,29 +788,63 @@ def main() -> None:
                 return px, py
 
             step = max(1, n_wp // 1600)
+            glow_alpha = int(60 + 25 * reveal_ease)
+            line_alpha = int(205 + 35 * reveal_ease)
+
+            def arc_points(p_a: Tuple[float, float], p_b: Tuple[float, float]) -> List[Tuple[float, float]]:
+                dx_px = p_b[0] - p_a[0]
+                dy_px = p_b[1] - p_a[1]
+                span_px = math.hypot(dx_px, dy_px)
+                if span_px <= 8.0:
+                    return [p_a, p_b]
+                curve = min(140.0, max(4.0, span_px * 0.16))
+                nx = -dy_px / span_px
+                ny = dx_px / span_px
+                if ny > 0:
+                    nx, ny = -nx, -ny
+                steps_arc = max(6, min(48, int(span_px / 24.0)))
+                pts = []
+                for s in range(steps_arc + 1):
+                    t = s / steps_arc
+                    lift = 4.0 * t * (1.0 - t) * curve
+                    pts.append((p_a[0] + dx_px * t + nx * lift, p_a[1] + dy_px * t + ny * lift))
+                return pts
+
+            def draw_segment(idx_a: int, idx_b: int, act_type: str, is_flight: bool) -> None:
+                p_a = to_px(merc_coords[idx_a, 0], merc_coords[idx_a, 1])
+                p_b = to_px(merc_coords[idx_b, 0], merc_coords[idx_b, 1])
+                col = ACTIVITY_COLORS.get(act_type, DEFAULT_COLOR)
+                pts = arc_points(p_a, p_b) if is_flight else [p_a, p_b]
+                draw.line(pts, fill=(col[0], col[1], col[2], glow_alpha), width=12)
+                draw.line(pts, fill=(col[0], col[1], col[2], line_alpha), width=4)
+
             last_k = 0
-            for k in range(step, i0 + 1, step):
-                w_k = waypoints[last_k]
-                p_a = to_px(merc_coords[last_k, 0], merc_coords[last_k, 1])
-                p_b = to_px(merc_coords[k, 0], merc_coords[k, 1])
-                col = ACTIVITY_COLORS.get(w_k.act_type, DEFAULT_COLOR)
-                glow_alpha = int(60 + 25 * reveal_ease)
-                line_alpha = int(205 + 35 * reveal_ease)
-                draw.line([p_a, p_b], fill=(col[0], col[1], col[2], glow_alpha), width=12)
-                draw.line([p_a, p_b], fill=(col[0], col[1], col[2], line_alpha), width=4)
-                last_k = k
-            if last_k < i0:
-                w_k = waypoints[last_k]
-                p_a = to_px(merc_coords[last_k, 0], merc_coords[last_k, 1])
-                p_b = to_px(merc_coords[i0, 0], merc_coords[i0, 1])
-                col = ACTIVITY_COLORS.get(w_k.act_type, DEFAULT_COLOR)
-                draw.line([p_a, p_b], fill=(col[0], col[1], col[2], 65), width=12)
-                draw.line([p_a, p_b], fill=(col[0], col[1], col[2], 215), width=4)
+            for k in range(1, i0 + 1):
+                d_step = math.hypot(
+                    merc_coords[k, 0] - merc_coords[k - 1, 0],
+                    merc_coords[k, 1] - merc_coords[k - 1, 1],
+                )
+                is_flight = waypoints[k].act_type == "FLYING"
+                is_jump = is_flight or d_step > args.jump_threshold
+                if is_jump:
+                    if last_k < k - 1:
+                        draw_segment(last_k, k - 1, waypoints[last_k].act_type, False)
+                    seg_act = waypoints[k].act_type if waypoints[k].act_type not in ("VISIT", "PATH", "UNKNOWN") else waypoints[k - 1].act_type
+                    draw_segment(k - 1, k, seg_act, is_flight)
+                    last_k = k
+                elif (k - last_k) >= step or k == i0:
+                    draw_segment(last_k, k, waypoints[last_k].act_type, False)
+                    last_k = k
 
             p_prev = to_px(merc_coords[i0, 0], merc_coords[i0, 1])
             p_dot = to_px(dot_x, dot_y)
-            col_cur = ACTIVITY_COLORS.get(wp0.act_type, DEFAULT_COLOR)
-            draw.line([p_prev, p_dot], fill=(col_cur[0], col_cur[1], col_cur[2], 240), width=5)
+            tail_is_flight = wp0.act_type == "FLYING" or wp1.act_type == "FLYING"
+            tail_act = wp0.act_type if wp0.act_type not in ("VISIT", "PATH", "UNKNOWN") else wp1.act_type
+            if tail_is_flight:
+                tail_act = "FLYING"
+            col_cur = ACTIVITY_COLORS.get(tail_act, DEFAULT_COLOR)
+            tail_pts = arc_points(p_prev, p_dot) if tail_is_flight else [p_prev, p_dot]
+            draw.line(tail_pts, fill=(col_cur[0], col_cur[1], col_cur[2], 240), width=5)
 
             img = Image.alpha_composite(img, overlay)
 

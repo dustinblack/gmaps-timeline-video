@@ -83,7 +83,7 @@ gmaps-timeline-video /path/to/Timeline.json -o /path/to/output.mp4
 - `--duration`: Override total output length in seconds.
 - `--seconds-per-year`: Pace scaling when `--duration` is omitted (default: `180.0`s/year; expect roughly `100 MB` of MP4 output per year of data at default settings).
 - `--header`, `--title`, `--subtitle`, `--intro-sec`: Customize HUD header, intro card text, and intro duration.
-- `--flight-weight-base`, `--flight-weight-slope`, `--jump-threshold`: Tune long-haul flight and jump pacing.
+- `--flight-weight-base`, `--flight-weight-slope`, `--jump-threshold`: Tune long-haul flight and jump pacing. `FLYING` segments and steps exceeding `--jump-threshold` are always persisted (never dropped by stride decimation), preserve their activity color coding, and render `FLYING` segments with curved arcs.
 - `--privacy-radius-m`: Redaction radius around `HOME` and `INFERRED_WORK` coordinates (default: `350.0`m; suppresses labels on redacted visits while keeping route continuity).
 - `--tiles-dir` / `--font-dir`: Override satellite tile cache and Barlow Condensed font directories. Barlow Condensed `.ttf` fonts are bundled in the package (`src/gmaps_timeline_video/fonts/barlow-condensed/`), and font lookup falls back through: `font_dir` → bundled package fonts → system font directories / `fc-match` → sized Pillow fallback with a warning.
 - `--units`: Distance units for HUD labels (`km` or `mi`; default: `km`), scaling cumulative and total distance readouts.
