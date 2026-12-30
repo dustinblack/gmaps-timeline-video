@@ -422,6 +422,12 @@ def parse_args() -> argparse.Namespace:
         help="Output MP4 path (default: <input_stem>.mp4 next to input JSON)",
     )
     parser.add_argument(
+        "--year",
+        type=str,
+        default=None,
+        help="Calendar year or inclusive range (YYYY or YYYY-YYYY, e.g. 2025 or 2023-2025)",
+    )
+    parser.add_argument(
         "--start",
         type=str,
         default=None,
@@ -566,19 +572,46 @@ def main() -> None:
         )
         return 1
     out_path.parent.mkdir(parents=True, exist_ok=True)
+    if args.year is not None:
+        if args.start is not None or args.end is not None:
+            raise ValueError("--year cannot be used together with --start or --end.")
+        raw_year = args.year.strip()
+        if "-" in raw_year:
+            parts = [p.strip() for p in raw_year.split("-", 1)]
+            if len(parts) != 2 or not (len(parts[0]) == 4 and parts[0].isdigit() and len(parts[1]) == 4 and parts[1].isdigit()):
+                raise ValueError("--year must be YYYY or YYYY-YYYY.")
+            year_start, year_end = int(parts[0]), int(parts[1])
+            if year_start > year_end:
+                raise ValueError("--year range start must not be after end.")
+            range_label_start = f"{year_start:04d}"
+            range_label_end = f"{year_end:04d}"
+        else:
+            if not (len(raw_year) == 4 and raw_year.isdigit()):
+                raise ValueError("--year must be YYYY or YYYY-YYYY.")
+            year_start = year_end = int(raw_year)
+            range_label_start = f"{year_start:04d}"
+            range_label_end = f"{year_end:04d}"
+        if year_start < 1 or year_end > 9999:
+            raise ValueError("--year must be between 1 and 9999.")
+        start_dt = datetime(year_start, 1, 1)
+        end_dt = datetime(year_end + 1, 1, 1) if year_end < 9999 else datetime(9999, 12, 31, 23, 59, 59)
+    else:
+        start_dt = parse_time_bound(args.start, is_end=False)
+        end_dt = parse_time_bound(args.end, is_end=True)
+        if start_dt and end_dt and start_dt > end_dt:
+            raise ValueError("--start must not be after --end")
+        range_label_start = args.start or "beginning"
+        range_label_end = args.end or "end"
+
     if not args.quiet:
         print(f"Timeline renderer: reading {json_path.name}...", flush=True)
         if args.verbose:
             print(f"  Input:  {json_path}", flush=True)
             print(f"  Output: {out_path}", flush=True)
-            if args.start or args.end:
-                print(f"  Range:  {args.start or 'beginning'} .. {args.end or 'end'}", flush=True)
+            if args.year is not None or args.start or args.end:
+                print(f"  Range:  {range_label_start} .. {range_label_end}", flush=True)
             print(f"  Tiles:  {args.tiles_dir}", flush=True)
             print(f"  Fonts:  {args.font_dir}", flush=True)
-    start_dt = parse_time_bound(args.start, is_end=False)
-    end_dt = parse_time_bound(args.end, is_end=True)
-    if start_dt and end_dt and start_dt > end_dt:
-        raise ValueError("--start must not be after --end")
 
     waypoints, total_km_m, _ = load_waypoints(
         json_path,

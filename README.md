@@ -79,6 +79,7 @@ gmaps-timeline-video /path/to/Timeline.json -o /path/to/output.mp4
 
 ### Common Options
 
+- `--year`: Shortcut to render a calendar year or inclusive range (`YYYY` or `YYYY-YYYY`; mutually exclusive with `--start` and `--end`).
 - `--start` / `--end`: Filter by time range (`ISO datetime`, `YYYY-MM-DD`, `YYYY-MM`, or `YYYY`).
 - `--duration`: Override total output length in seconds.
 - `--seconds-per-year`: Pace scaling when `--duration` is omitted (default: `180.0`s/year; expect roughly `100 MB` of MP4 output per year of data at default settings).
