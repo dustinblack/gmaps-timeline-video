@@ -2,8 +2,11 @@
 """Reusable vertical travel animation generator for Google Maps Timeline JSON exports."""
 
 import argparse
+import importlib.resources
 import json
+import logging
 import math
+import shutil
 import subprocess
 import threading
 import time
@@ -29,6 +32,9 @@ TILE_SIZE = 256
 DEFAULT_CACHE_DIR = Path.home() / ".cache" / "gmaps-timeline-video"
 DEFAULT_TILES_DIR = DEFAULT_CACHE_DIR / "tiles_esri_satellite"
 DEFAULT_FONT_DIR = DEFAULT_CACHE_DIR / "fonts" / "barlow-condensed"
+BUNDLED_FONT_SUBDIR = Path("fonts") / "barlow-condensed"
+
+logger = logging.getLogger(__name__)
 
 ACTIVITY_COLORS: Dict[str, Tuple[int, int, int]] = {
     "FLYING": (255, 110, 199),
@@ -304,12 +310,67 @@ def render_satellite_bg(
     return Image.fromarray(arr, mode="RGB")
 
 
+def _resolve_font_path(font_dir: Path, name: str) -> Optional[Path]:
+    candidate = font_dir / name
+    if candidate.is_file():
+        return candidate
+
+    try:
+        packaged = importlib.resources.files("gmaps_timeline_video").joinpath(
+            str(BUNDLED_FONT_SUBDIR / name)
+        )
+        if packaged.is_file():
+            with importlib.resources.as_file(packaged) as bundled_path:
+                return Path(bundled_path)
+    except Exception:
+        pass
+
+    system_dirs = [
+        Path("/usr/share/fonts"),
+        Path("/usr/local/share/fonts"),
+        Path.home() / ".local/share/fonts",
+    ]
+    for sys_dir in system_dirs:
+        if not sys_dir.exists():
+            continue
+        for match in sys_dir.rglob(name):
+            if match.is_file():
+                return match
+
+    fc_match = shutil.which("fc-match")
+    if fc_match:
+        try:
+            stem = Path(name).stem.replace("-", " ")
+            proc = subprocess.run(
+                [fc_match, "-f", "%{file}", stem],
+                capture_output=True,
+                text=True,
+                timeout=2,
+                check=False,
+            )
+            matched_path = Path(proc.stdout.strip())
+            if proc.returncode == 0 and matched_path.is_file():
+                return matched_path
+        except Exception:
+            pass
+
+    return None
+
+
 def load_fonts(font_dir: Path) -> Dict[str, ImageFont.FreeTypeFont]:
     def f(name: str, size: int):
-        p = font_dir / name
-        if p.exists():
-            return ImageFont.truetype(str(p), size)
-        return ImageFont.load_default()
+        font_path = _resolve_font_path(font_dir, name)
+        if font_path is not None:
+            return ImageFont.truetype(str(font_path), size)
+        logger.warning(
+            "Font %s not found in %s, bundled resources, or system fonts; falling back to sized default font.",
+            name,
+            font_dir,
+        )
+        try:
+            return ImageFont.load_default(size=size)
+        except TypeError:
+            return ImageFont.load_default()
 
     return {
         "year": f("BarlowCondensed-Bold.ttf", 136),

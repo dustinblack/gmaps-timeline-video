@@ -20,3 +20,6 @@ gmaps-timeline-video = "gmaps_timeline_video.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+gmaps_timeline_video = ["fonts/barlow-condensed/*.ttf", "fonts/barlow-condensed/OFL.txt"]
