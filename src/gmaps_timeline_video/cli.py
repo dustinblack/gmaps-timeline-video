@@ -625,6 +625,12 @@ def main() -> None:
     default_header, default_title, default_subtitle, years = infer_defaults(
         waypoints, start_dt, end_dt
     )
+    if args.year is not None:
+        year_label = f"{range_label_start}" if range_label_start == range_label_end else f"{range_label_start}–{range_label_end}"
+        default_header = year_label
+        default_title = f"{year_label} TIMELINE"
+        default_subtitle = "A YEAR IN MOTION" if range_label_start == range_label_end else "TIME IN MOTION"
+        years = float(year_end - year_start + 1)
     header_text = args.header if args.header is not None else default_header
     title_text = args.title if args.title is not None else default_title
     subtitle_text = args.subtitle if args.subtitle is not None else default_subtitle
