@@ -797,12 +797,12 @@ def main() -> None:
                 span_px = math.hypot(dx_px, dy_px)
                 if span_px <= 8.0:
                     return [p_a, p_b]
-                curve = min(140.0, max(4.0, span_px * 0.16))
+                curve = min(220.0, max(8.0, span_px * 0.22))
                 nx = -dy_px / span_px
                 ny = dx_px / span_px
                 if ny > 0:
                     nx, ny = -nx, -ny
-                steps_arc = max(6, min(48, int(span_px / 24.0)))
+                steps_arc = max(12, min(64, int(span_px / 18.0)))
                 pts = []
                 for s in range(steps_arc + 1):
                     t = s / steps_arc
@@ -824,13 +824,20 @@ def main() -> None:
                     merc_coords[k, 0] - merc_coords[k - 1, 0],
                     merc_coords[k, 1] - merc_coords[k - 1, 1],
                 )
-                is_flight = waypoints[k].act_type == "FLYING"
+                is_flight = waypoints[k - 1].act_type == "FLYING" or waypoints[k].act_type == "FLYING"
                 is_jump = is_flight or d_step > args.jump_threshold
                 if is_jump:
                     if last_k < k - 1:
                         draw_segment(last_k, k - 1, waypoints[last_k].act_type, False)
-                    seg_act = waypoints[k].act_type if waypoints[k].act_type not in ("VISIT", "PATH", "UNKNOWN") else waypoints[k - 1].act_type
-                    draw_segment(k - 1, k, seg_act, is_flight)
+                    if is_flight:
+                        seg_act = "FLYING"
+                    elif waypoints[k].act_type in ACTIVITY_COLORS:
+                        seg_act = waypoints[k].act_type
+                    elif waypoints[k - 1].act_type in ACTIVITY_COLORS:
+                        seg_act = waypoints[k - 1].act_type
+                    else:
+                        seg_act = "FLYING"
+                    draw_segment(k - 1, k, seg_act, True)
                     last_k = k
                 elif (k - last_k) >= step or k == i0:
                     draw_segment(last_k, k, waypoints[last_k].act_type, False)
