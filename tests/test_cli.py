@@ -136,8 +136,7 @@ def test_cli_non_overwrite_default_and_force_flag(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(
         sys, "argv", ["gmaps-timeline-video", str(json_path), "-o", str(out_path)]
     )
-    with pytest.raises(FileExistsError):
-        cli.main()
+    assert cli.main() == 1
 
     recorded_cmds = []
 

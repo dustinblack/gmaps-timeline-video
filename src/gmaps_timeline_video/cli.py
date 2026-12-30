@@ -551,7 +551,11 @@ def main() -> None:
     if not (0 <= args.crf <= 51):
         raise ValueError("--crf must be between 0 and 51.")
     if out_path.exists() and not args.force:
-        raise FileExistsError(f"Output file already exists: {out_path}. Use --force to overwrite.")
+        print(
+            f"Error: Output file already exists: {out_path}. Use --force to overwrite.",
+            file=sys.stderr,
+        )
+        return 1
     out_path.parent.mkdir(parents=True, exist_ok=True)
     if not args.quiet:
         print(f"Timeline renderer: reading {json_path.name}...", flush=True)
