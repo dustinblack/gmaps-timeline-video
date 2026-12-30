@@ -81,7 +81,7 @@ gmaps-timeline-video /path/to/Timeline.json -o /path/to/output.mp4
 
 - `--start` / `--end`: Filter by time range (`ISO datetime`, `YYYY-MM-DD`, `YYYY-MM`, or `YYYY`).
 - `--duration`: Override total output length in seconds.
-- `--seconds-per-year`: Pace scaling when `--duration` is omitted (default: `180.0`s/year).
+- `--seconds-per-year`: Pace scaling when `--duration` is omitted (default: `180.0`s/year; expect roughly `100 MB` of MP4 output per year of data at default settings).
 - `--header`, `--title`, `--subtitle`, `--intro-sec`: Customize HUD header, intro card text, and intro duration.
 - `--flight-weight-base`, `--flight-weight-slope`, `--jump-threshold`: Tune long-haul flight and jump pacing.
 - `--privacy-radius-m`: Redaction radius around `HOME` and `INFERRED_WORK` coordinates (default: `350.0`m; suppresses labels on redacted visits while keeping route continuity).
