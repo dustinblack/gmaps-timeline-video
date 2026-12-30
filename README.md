@@ -1,2 +1,93 @@
 # gmaps-timeline-video
-A tunable generator for MP4 video animations from Google Maps timeline export files
+
+Generate vertical (1080×1920, 30 FPS) satellite travel animation videos from Google Maps Timeline JSON exports.
+
+## Exporting Your Google Maps Timeline JSON
+
+1. Open **Google Maps** on your mobile device (Android or iOS) where Timeline is enabled.
+2. Tap your **profile picture / account icon** → **Your Timeline**.
+3. Open **Settings** (or the **Location & privacy** / **Timeline settings** menu).
+4. Select **Export Timeline data** (or **Export your Timeline**) and save the generated `Timeline.json` (in Google Maps `semanticSegments` format) to your computer.
+5. *(Optional)* If you have a multi-year export, you can pass `--start` and `--end` directly to `gmaps-timeline-video` to render a specific year or date range.
+
+## Installation
+
+### Recommended (virtual environment)
+
+```bash
+cd /path/to/gmaps-timeline-video
+python3 -m venv .venv
+.venv/bin/pip install --upgrade pip setuptools wheel
+.venv/bin/pip install -e .
+```
+
+Then run `gmaps-timeline-video` directly (or activate `.venv/bin/activate` first):
+
+```bash
+.venv/bin/gmaps-timeline-video /path/to/Timeline.json -o /path/to/output.mp4
+```
+
+### Alternative (current Python environment)
+
+```bash
+python3 -m pip install -e .
+```
+
+Or install only the runtime dependencies from `requirements.txt`:
+
+```bash
+python3 -m pip install -r requirements.txt
+```
+
+### Offline / No-Build-Isolation Environments
+
+`pip install .` (and `-e .`) uses `setuptools.build_meta` from `pyproject.toml`. If you run with `--no-build-isolation` or in an offline environment and see `BackendUnavailable: Cannot import 'setuptools.build_meta'`, you have two options:
+
+1. Install build tools (`setuptools` and `wheel`) into your environment/wheelhouse, then retry `pip install --no-build-isolation -e .`.
+2. Run directly from the source tree without installing:
+
+```bash
+PYTHONPATH=/path/to/gmaps-timeline-video/src python3 -m gmaps_timeline_video.cli /path/to/Timeline.json -o /path/to/output.mp4
+```
+
+## Container Build & Run
+
+A `Containerfile` is included for building a self-contained image with `podman` or `docker`:
+
+```bash
+cd /path/to/gmaps-timeline-video
+podman build -t gmaps-timeline-video -f Containerfile .
+```
+
+Run it with your Timeline JSON, cached satellite tiles, and font directory mounted into the container:
+
+```bash
+podman run --rm \
+  -v /path/to/data:/data:Z \
+  -v /path/to/tiles:/tiles:ro,Z \
+  -v /path/to/fonts:/fonts:ro,Z \
+  gmaps-timeline-video /data/Timeline.json \
+    -o /data/Timeline.mp4 \
+    --tiles-dir /tiles \
+    --font-dir /fonts \
+    -v
+```
+
+*(You can substitute `docker` for `podman`.)*
+
+## Usage
+
+```bash
+gmaps-timeline-video /path/to/Timeline.json -o /path/to/output.mp4
+```
+
+### Common Options
+
+- `--start` / `--end`: Filter by time range (`ISO datetime`, `YYYY-MM-DD`, `YYYY-MM`, or `YYYY`).
+- `--duration`: Override total output length in seconds.
+- `--seconds-per-year`: Pace scaling when `--duration` is omitted (default: `180.0`s/year).
+- `--header`, `--title`, `--subtitle`, `--intro-sec`: Customize HUD header, intro card text, and intro duration.
+- `--flight-weight-base`, `--flight-weight-slope`, `--jump-threshold`: Tune long-haul flight and jump pacing.
+- `--privacy-radius-m`: Redaction radius around `HOME` and `INFERRED_WORK` coordinates (default: `350.0`m; suppresses labels on redacted visits while keeping route continuity).
+- `--tiles-dir` / `--font-dir`: Override satellite tile cache and Barlow Condensed font directories.
+- `-v` / `--verbose`, `-q` / `--quiet`: Control progress output.
