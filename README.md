@@ -88,6 +88,7 @@ gmaps-timeline-video /path/to/Timeline.json -o /path/to/output.mp4
 - `--privacy-radius-m`: Redaction radius around `HOME` and `INFERRED_WORK` coordinates (default: `350.0`m; suppresses labels on redacted visits while keeping route continuity).
 - `--tiles-dir` / `--font-dir`: Override satellite tile cache and Barlow Condensed font directories. Barlow Condensed `.ttf` fonts are bundled in the package (`src/gmaps_timeline_video/fonts/barlow-condensed/`), and font lookup falls back through: `font_dir` → bundled package fonts → system font directories / `fc-match` → sized Pillow fallback with a warning.
 - `--units`: Distance units for HUD labels (`km` or `mi`; default: `km`), scaling cumulative and total distance readouts.
+- `--no-watermark`: Disable the subtle `github.com/dustinblack/gmaps-timeline-video` watermark in the HUD (enabled by default).
 - `--force`: Overwrite the output file if it already exists (by default, existing output files are not overwritten and exit with an error; missing parent directories are created automatically).
 - `-v` / `--verbose`, `-q` / `--quiet`: Control progress output (mutually exclusive; numeric bounds are validated for finiteness/range and `--crf` is validated to `0–51`).
 

@@ -525,6 +525,11 @@ def parse_args() -> argparse.Namespace:
     )
 
     parser.add_argument(
+        "--no-watermark",
+        action="store_true",
+        help="Disable the subtle GitHub repository watermark in the HUD",
+    )
+    parser.add_argument(
         "--force",
         action="store_true",
         help="Overwrite output file if it already exists",
@@ -930,6 +935,18 @@ def main() -> None:
                     f"TOTAL: {(total_km_m / 1000.0) * unit_scale:,.0f} {unit_suffix}",
                     font=fonts["label"],
                     fill=(235, 242, 250, int(235 * reveal_ease)),
+                )
+
+            if not args.no_watermark:
+                wm_text = "github.com/dustinblack/gmaps-timeline-video"
+                wm_bbox = hdraw.textbbox((0, 0), wm_text, font=fonts["date"])
+                wm_w = wm_bbox[2] - wm_bbox[0]
+                wm_h = wm_bbox[3] - wm_bbox[1]
+                hdraw.text(
+                    (WIDTH - 64 - wm_w, HEIGHT - 140 + (32 - wm_h) // 2),
+                    wm_text,
+                    font=fonts["date"],
+                    fill=(210, 222, 238, 125),
                 )
 
             bar_x0, bar_x1, bar_y = 64, WIDTH - 64, HEIGHT - 76
