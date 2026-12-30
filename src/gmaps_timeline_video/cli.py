@@ -31,6 +31,7 @@ OUTRO_START_FRAC = 0.90
 
 TILE_SIZE = 256
 KM_PER_MILE = 1.609344
+FLIGHT_FALLBACK_DISTANCE_M = 180_000.0
 DEFAULT_CACHE_DIR = Path.home() / ".cache" / "gmaps-timeline-video"
 DEFAULT_TILES_DIR = DEFAULT_CACHE_DIR / "tiles_esri_satellite"
 DEFAULT_FONT_DIR = DEFAULT_CACHE_DIR / "fonts" / "barlow-condensed"
@@ -868,7 +869,19 @@ def main() -> None:
                     merc_coords[k, 0] - merc_coords[k - 1, 0],
                     merc_coords[k, 1] - merc_coords[k - 1, 1],
                 )
-                is_flight = waypoints[k - 1].act_type == "FLYING" or waypoints[k].act_type == "FLYING"
+                d_meters = haversine_m(
+                    waypoints[k - 1].lat,
+                    waypoints[k - 1].lon,
+                    waypoints[k].lat,
+                    waypoints[k].lon,
+                )
+                explicit_flight = waypoints[k - 1].act_type == "FLYING" or waypoints[k].act_type == "FLYING"
+                inferred_flight = (
+                    d_meters >= FLIGHT_FALLBACK_DISTANCE_M
+                    and waypoints[k - 1].act_type not in ("IN_TRAIN", "IN_SUBWAY", "IN_TRAM", "CYCLING", "WALKING")
+                    and waypoints[k].act_type not in ("IN_TRAIN", "IN_SUBWAY", "IN_TRAM", "CYCLING", "WALKING")
+                )
+                is_flight = explicit_flight or inferred_flight
                 is_jump = is_flight or d_step > args.jump_threshold
                 if is_jump:
                     if last_k < k - 1:
