@@ -86,7 +86,23 @@ gmaps-timeline-video /path/to/Timeline.json -o /path/to/output.mp4
 - `--flight-weight-base`, `--flight-weight-slope`, `--jump-threshold`: Tune long-haul flight and jump pacing.
 - `--privacy-radius-m`: Redaction radius around `HOME` and `INFERRED_WORK` coordinates (default: `350.0`m; suppresses labels on redacted visits while keeping route continuity).
 - `--tiles-dir` / `--font-dir`: Override satellite tile cache and Barlow Condensed font directories. Barlow Condensed `.ttf` fonts are bundled in the package (`src/gmaps_timeline_video/fonts/barlow-condensed/`), and font lookup falls back through: `font_dir` → bundled package fonts → system font directories / `fc-match` → sized Pillow fallback with a warning.
-- `-v` / `--verbose`, `-q` / `--quiet`: Control progress output.
+- `--units`: Distance units for HUD labels (`km` or `mi`; default: `km`), scaling cumulative and total distance readouts.
+- `--force`: Overwrite the output file if it already exists (by default, existing output files are not overwritten and exit with an error; missing parent directories are created automatically).
+- `-v` / `--verbose`, `-q` / `--quiet`: Control progress output (mutually exclusive; numeric bounds are validated for finiteness/range and `--crf` is validated to `0–51`).
+
+## Android App (In Development)
+
+A Kotlin + Jetpack Compose app scaffold lives under `android/` on the `dev` branch (alongside the maintained Python CLI on `main`). It uses Storage Access Framework pickers, `WorkManager` + foreground export with `MediaCodec`/`MediaMuxer`, and a `km`/`mi` `FilterChip` selector (default: `km`). Building locally with Gradle requires JDK 17 or 21.
+
+## Development & Tests
+
+Run the Python CLI test suite from the virtual environment:
+
+```bash
+.venv/bin/pytest -v
+```
+
+Planned enhancements (such as optional major place names along the route) are tracked in GitHub Issue #1.
 
 ## Font License
 
