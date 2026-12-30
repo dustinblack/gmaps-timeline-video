@@ -4,10 +4,8 @@ Generate vertical (1080×1920, 30 FPS) satellite travel animation videos from Go
 
 ## Exporting Your Google Maps Timeline JSON
 
-1. Open **Google Maps** on your mobile device (Android or iOS) where Timeline is enabled.
-2. Tap your **profile picture / account icon** → **Your Timeline**.
-3. Open **Settings** (or the **Location & privacy** / **Timeline settings** menu).
-4. Select **Export Timeline data** (or **Export your Timeline**) and save the generated `Timeline.json` (in Google Maps `semanticSegments` format) to your computer.
+1. **Android** (OS-level Location settings): Open **Settings → Location → Location services → Timeline → Export Timeline data** (exporting from inside the Google Maps app may not be available). Save the generated `Timeline.json` (in Google Maps `semanticSegments` format) to your computer.
+2. **iOS** (in-app Maps settings): Open **Google Maps**, tap your **profile picture / account icon → Settings → Location & Privacy** (or **Personal content** on some app versions) **→ Export Timeline data → Save to Files**, then transfer the exported JSON file (often `location-history.json` or `Timeline.json`) to your computer. Exact labels and availability can vary by app/OS version.
 5. *(Optional)* If you have a multi-year export, you can pass `--start` and `--end` directly to `gmaps-timeline-video` to render a specific year or date range.
 
 ## Installation
