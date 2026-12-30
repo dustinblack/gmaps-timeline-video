@@ -6,7 +6,7 @@ Generate vertical (1080×1920, 30 FPS) satellite travel animation videos from Go
 
 1. **Android** (OS-level Location settings): Open **Settings → Location → Location services → Timeline → Export Timeline data** (exporting from inside the Google Maps app may not be available). Save the generated `Timeline.json` (in Google Maps `semanticSegments` format) to your computer.
 2. **iOS** (in-app Maps settings): Open **Google Maps**, tap your **profile picture / account icon → Settings → Location & Privacy** (or **Personal content** on some app versions) **→ Export Timeline data → Save to Files**, then transfer the exported JSON file (often `location-history.json` or `Timeline.json`) to your computer. Exact labels and availability can vary by app/OS version.
-5. *(Optional)* If you have a multi-year export, you can pass `--start` and `--end` directly to `gmaps-timeline-video` to render a specific year or date range.
+3. *(Optional)* If you have a multi-year export, you can pass `--start` and `--end` directly to `gmaps-timeline-video` to render a specific year or date range.
 
 ## Installation
 
@@ -57,17 +57,15 @@ cd /path/to/gmaps-timeline-video
 podman build -t gmaps-timeline-video -f Containerfile .
 ```
 
-Run it with your Timeline JSON, cached satellite tiles, and font directory mounted into the container:
+Run it with your Timeline JSON and optional cached satellite tiles mounted into the container (mounting a font directory is only needed to override the bundled fonts):
 
 ```bash
 podman run --rm \
   -v /path/to/data:/data:Z \
   -v /path/to/tiles:/tiles:ro,Z \
-  -v /path/to/fonts:/fonts:ro,Z \
   gmaps-timeline-video /data/Timeline.json \
     -o /data/Timeline.mp4 \
     --tiles-dir /tiles \
-    --font-dir /fonts \
     -v
 ```
 
@@ -87,5 +85,9 @@ gmaps-timeline-video /path/to/Timeline.json -o /path/to/output.mp4
 - `--header`, `--title`, `--subtitle`, `--intro-sec`: Customize HUD header, intro card text, and intro duration.
 - `--flight-weight-base`, `--flight-weight-slope`, `--jump-threshold`: Tune long-haul flight and jump pacing.
 - `--privacy-radius-m`: Redaction radius around `HOME` and `INFERRED_WORK` coordinates (default: `350.0`m; suppresses labels on redacted visits while keeping route continuity).
-- `--tiles-dir` / `--font-dir`: Override satellite tile cache and Barlow Condensed font directories.
+- `--tiles-dir` / `--font-dir`: Override satellite tile cache and Barlow Condensed font directories. Barlow Condensed `.ttf` fonts are bundled in the package (`src/gmaps_timeline_video/fonts/barlow-condensed/`), and font lookup falls back through: `font_dir` → bundled package fonts → system font directories / `fc-match` → sized Pillow fallback with a warning.
 - `-v` / `--verbose`, `-q` / `--quiet`: Control progress output.
+
+## Font License
+
+Bundled Barlow Condensed fonts are licensed under the SIL Open Font License, Version 1.1 (`src/gmaps_timeline_video/fonts/barlow-condensed/OFL.txt`).
