@@ -142,7 +142,37 @@ def load_waypoints(
     end_time: Optional[datetime] = None,
     privacy_radius_m: float = 350.0,
 ) -> Tuple[List[Waypoint], float, List[Tuple[float, float]]]:
-    data = json.loads(json_path.read_text(encoding="utf-8"))
+    raw_text = json_path.read_text(encoding="utf-8")
+    try:
+        data = json.loads(raw_text)
+    except json.JSONDecodeError:
+        decoder = json.JSONDecoder()
+        idx = 0
+        length = len(raw_text)
+        merged_segs = []
+        data = None
+        while idx < length:
+            while idx < length and raw_text[idx].isspace():
+                idx += 1
+            if idx >= length:
+                break
+            try:
+                obj, end_idx = decoder.raw_decode(raw_text, idx)
+            except json.JSONDecodeError:
+                if data is None:
+                    raise
+                break
+            if isinstance(obj, dict):
+                if data is None:
+                    data = obj
+                segs_part = obj.get("semanticSegments")
+                if isinstance(segs_part, list):
+                    merged_segs.extend(segs_part)
+            idx = end_idx
+        if data is None:
+            raise
+        if merged_segs:
+            data = {**data, "semanticSegments": merged_segs}
     segs = data.get("semanticSegments", [])
 
     private_pts: List[Tuple[float, float]] = []
