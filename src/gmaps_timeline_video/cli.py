@@ -608,7 +608,7 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def main() -> None:
+def main() -> Optional[int]:
     args = parse_args()
     t_start = time.time()
 
@@ -830,7 +830,6 @@ def main() -> None:
                 seg_merc_dist[k] = seg_merc_dist[k - 1] + w
         else:
             dwell_radius_m = args.dwell_radius_km * 1000.0
-            anchor_lat, anchor_lon = waypoints[0].lat, waypoints[0].lon
             leg_start = 0
             legs = []
             for k in range(1, n_wp):
