@@ -84,6 +84,8 @@ gmaps-timeline-video /path/to/Timeline.json -o /path/to/output.mp4
 - `--duration`: Override total output length in seconds.
 - `--seconds-per-year`: Pace scaling when `--duration` is omitted (default: `180.0`s/year; expect roughly `100 MB` of MP4 output per year of data at default settings).
 - `--header`, `--title`, `--subtitle`, `--intro-sec`: Customize HUD header, intro card text, and intro duration.
+- `--smart-pacing` / `--no-smart-pacing`: Fast-forward local dwell stretches while giving balanced leg-level screen time to road, rail, and flight trips (default: enabled).
+- `--dwell-radius-km`, `--dwell-speedup`, `--trip-weight`: Tune local dwell compression (`15.0` km, `0.25` speedup) and trip/flight pacing multiplier (`1.0`).
 - `--flight-weight-base`, `--flight-weight-slope`, `--jump-threshold`: Tune long-haul flight and jump pacing. `FLYING` segments, steps exceeding `--jump-threshold`, and waypoint jumps `>= 180 km` (unless explicitly rail or human-powered) are always persisted (never dropped by stride decimation), preserve their activity color coding, and render `FLYING` segments with curved arcs.
 - `--privacy-radius-m`: Redaction radius around `HOME` and `INFERRED_WORK` coordinates (default: `350.0`m; suppresses labels on redacted visits while keeping route continuity).
 - `--tiles-dir` / `--font-dir`: Override satellite tile cache and Barlow Condensed font directories. Barlow Condensed `.ttf` fonts are bundled in the package (`src/gmaps_timeline_video/fonts/barlow-condensed/`), and font lookup falls back through: `font_dir` → bundled package fonts → system font directories / `fc-match` → sized Pillow fallback with a warning.
