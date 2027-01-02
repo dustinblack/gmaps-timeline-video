@@ -866,6 +866,22 @@ def main() -> None:
             max_budget = max(leg_budgets) if leg_budgets else 1.0
             cap_budget = max(max_budget * 0.35, 1.0) if len(legs) > 3 else max_budget
             weights = np.zeros(n_wp, dtype=np.float64)
+            flight_weights: Dict[int, float] = {}
+            for k in range(1, n_wp):
+                is_flight_k = (
+                    waypoints[k - 1].act_type == "FLYING"
+                    or waypoints[k].act_type == "FLYING"
+                    or (
+                        step_dists_m[k] >= FLIGHT_FALLBACK_DISTANCE_M
+                        and waypoints[k - 1].act_type not in ("IN_TRAIN", "IN_SUBWAY", "IN_TRAM", "CYCLING", "WALKING")
+                        and waypoints[k].act_type not in ("IN_TRAIN", "IN_SUBWAY", "IN_TRAM", "CYCLING", "WALKING")
+                    )
+                )
+                if is_flight_k:
+                    d_km = step_dists_m[k] / 1000.0
+                    fw = max(args.flight_weight_base, 1.5 + 3.2 * math.log1p(d_km)) * args.trip_weight
+                    flight_weights[k] = fw
+
             for (a, b, is_flt), budget in zip(legs, leg_budgets):
                 if b <= a + 1:
                     continue
@@ -877,6 +893,9 @@ def main() -> None:
                     shares = np.full(b - a - 1, 1.0 / (b - a - 1), dtype=np.float64)
                 leg_anchor_lat, leg_anchor_lon = waypoints[a].lat, waypoints[a].lon
                 for idx_s, k in enumerate(range(a + 1, b)):
+                    if k in flight_weights:
+                        weights[k] = max(flight_weights[k], 1e-4)
+                        continue
                     w = scaled_budget * float(shares[idx_s])
                     if not is_flt and dwell_radius_m > 0:
                         dist_anchor = haversine_m(leg_anchor_lat, leg_anchor_lon, waypoints[k].lat, waypoints[k].lon)
@@ -885,6 +904,9 @@ def main() -> None:
                         else:
                             leg_anchor_lat, leg_anchor_lon = waypoints[k].lat, waypoints[k].lon
                     weights[k] = max(w, 1e-4)
+            for k, fw in flight_weights.items():
+                if weights[k] <= 1e-4:
+                    weights[k] = max(fw, 1e-4)
             np.cumsum(weights, out=seg_merc_dist)
         total_pace = max(seg_merc_dist[-1], 1e-9)
         pace_norm = seg_merc_dist / total_pace
@@ -919,7 +941,25 @@ def main() -> None:
             dot_y = merc_coords[i0, 1] + (merc_coords[i0 + 1, 1] - merc_coords[i0, 1]) * frac
             cum_km = (wp0.dist_m + (wp1.dist_m - wp0.dist_m) * frac) / 1000.0
 
-            win = merc_coords[max(0, i0 - 25) : min(n_wp, i0 + 25)]
+            win_start = i0
+            while win_start > max(0, i0 - 25):
+                d_prev = math.hypot(
+                    merc_coords[win_start, 0] - merc_coords[win_start - 1, 0],
+                    merc_coords[win_start, 1] - merc_coords[win_start - 1, 1],
+                )
+                if d_prev > args.jump_threshold or waypoints[win_start].act_type == "FLYING":
+                    break
+                win_start -= 1
+            win_end = i0
+            while win_end + 1 < min(n_wp, i0 + 25):
+                d_next = math.hypot(
+                    merc_coords[win_end + 1, 0] - merc_coords[win_end, 0],
+                    merc_coords[win_end + 1, 1] - merc_coords[win_end, 1],
+                )
+                if d_next > args.jump_threshold or waypoints[win_end + 1].act_type == "FLYING":
+                    break
+                win_end += 1
+            win = merc_coords[win_start : win_end + 1]
             local_span = max(float(win[:, 0].max() - win[:, 0].min()) * 2.4, 0.012)
             local_span = min(local_span, global_span_x)
 
@@ -932,10 +972,10 @@ def main() -> None:
                 dy = target_cy - cam_cy
                 dist = math.hypot(dx, dy)
                 jump_factor = min(1.0, dist / max(global_span_x * 0.28, 1e-6))
-                jump_span_x = min(global_span_x, max(target_span_x, dist * 1.65))
+                jump_span_x = min(global_span_x, max(target_span_x, dist * 1.45))
                 desired_span_x = (
-                    target_span_x * (1.0 - jump_factor * 0.72)
-                    + jump_span_x * (jump_factor * 0.72)
+                    target_span_x * (1.0 - jump_factor * 0.55)
+                    + jump_span_x * (jump_factor * 0.55)
                 )
 
                 track_alpha = 0.24 / (1.0 + 1.15 * (jump_factor ** 1.3))
@@ -950,7 +990,7 @@ def main() -> None:
 
                 cam_cx += step_x
                 cam_cy += step_y
-                span_alpha = 0.055 + 0.035 * jump_factor
+                span_alpha = (0.12 if dist < global_span_x * 0.05 else 0.065) + 0.03 * jump_factor
                 cam_span_x += (desired_span_x - cam_span_x) * span_alpha
                 cam_span_y = cam_span_x * (HEIGHT / WIDTH)
 
