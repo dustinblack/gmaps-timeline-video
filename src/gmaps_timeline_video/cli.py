@@ -507,6 +507,36 @@ def parse_args() -> argparse.Namespace:
         help="Intro title duration in seconds (default: 3.0)",
     )
     parser.add_argument(
+        "--smart-pacing",
+        action="store_true",
+        default=True,
+        help="Fast-forward local dwell/home stretches while giving balanced leg-level screen time to road, rail, and flight trips (default: enabled)",
+    )
+    parser.add_argument(
+        "--no-smart-pacing",
+        dest="smart_pacing",
+        action="store_false",
+        help="Disable smart pacing and use legacy per-step Mercator weights",
+    )
+    parser.add_argument(
+        "--dwell-radius-km",
+        type=float,
+        default=15.0,
+        help="Local radius in km treated as boring/home dwell for fast-forwarding (default: 15.0)",
+    )
+    parser.add_argument(
+        "--dwell-speedup",
+        type=float,
+        default=0.25,
+        help="Pacing weight multiplier inside local dwell stretches (default: 0.25; lower = faster)",
+    )
+    parser.add_argument(
+        "--trip-weight",
+        type=float,
+        default=1.0,
+        help="Relative pacing multiplier for multi-waypoint trips and flights (default: 1.0)",
+    )
+    parser.add_argument(
         "--flight-weight-base",
         type=float,
         default=12.0,
@@ -599,6 +629,12 @@ def main() -> None:
         raise ValueError("--privacy-radius-m must be a finite non-negative number.")
     if not math.isfinite(args.jump_threshold) or args.jump_threshold < 0:
         raise ValueError("--jump-threshold must be a finite non-negative number.")
+    if not math.isfinite(args.dwell_radius_km) or args.dwell_radius_km < 0:
+        raise ValueError("--dwell-radius-km must be a finite non-negative number.")
+    if not math.isfinite(args.dwell_speedup) or args.dwell_speedup <= 0:
+        raise ValueError("--dwell-speedup must be a finite positive number.")
+    if not math.isfinite(args.trip_weight) or args.trip_weight <= 0:
+        raise ValueError("--trip-weight must be a finite positive number.")
     if not (0 <= args.crf <= 51):
         raise ValueError("--crf must be between 0 and 51.")
     if out_path.exists() and not args.force:
@@ -775,16 +811,81 @@ def main() -> None:
         progress_interval = max(1, int(FPS * (2.0 if args.verbose else 6.0)))
 
         seg_merc_dist = np.zeros(n_wp, dtype=np.float64)
+        step_dists_m = np.zeros(n_wp, dtype=np.float64)
         for k in range(1, n_wp):
-            d = math.hypot(
-                merc_coords[k, 0] - merc_coords[k - 1, 0],
-                merc_coords[k, 1] - merc_coords[k - 1, 1],
+            step_dists_m[k] = haversine_m(
+                waypoints[k - 1].lat, waypoints[k - 1].lon,
+                waypoints[k].lat, waypoints[k].lon,
             )
-            if waypoints[k].act_type == "FLYING" or d > args.jump_threshold:
-                w = args.flight_weight_base + min(d, 0.6) * args.flight_weight_slope
-            else:
-                w = 1.0 + min(d, args.jump_threshold) * 2.0
-            seg_merc_dist[k] = seg_merc_dist[k - 1] + w
+        if not args.smart_pacing:
+            for k in range(1, n_wp):
+                d = math.hypot(
+                    merc_coords[k, 0] - merc_coords[k - 1, 0],
+                    merc_coords[k, 1] - merc_coords[k - 1, 1],
+                )
+                if waypoints[k].act_type == "FLYING" or d > args.jump_threshold:
+                    w = args.flight_weight_base + min(d, 0.6) * args.flight_weight_slope
+                else:
+                    w = 1.0 + min(d, args.jump_threshold) * 2.0
+                seg_merc_dist[k] = seg_merc_dist[k - 1] + w
+        else:
+            dwell_radius_m = args.dwell_radius_km * 1000.0
+            anchor_lat, anchor_lon = waypoints[0].lat, waypoints[0].lon
+            leg_start = 0
+            legs = []
+            for k in range(1, n_wp):
+                is_flight_k = (
+                    waypoints[k - 1].act_type == "FLYING"
+                    or waypoints[k].act_type == "FLYING"
+                    or (
+                        step_dists_m[k] >= FLIGHT_FALLBACK_DISTANCE_M
+                        and waypoints[k - 1].act_type not in ("IN_TRAIN", "IN_SUBWAY", "IN_TRAM", "CYCLING", "WALKING")
+                        and waypoints[k].act_type not in ("IN_TRAIN", "IN_SUBWAY", "IN_TRAM", "CYCLING", "WALKING")
+                    )
+                )
+                gap_sec = (waypoints[k].t - waypoints[k - 1].t).total_seconds()
+                if is_flight_k or gap_sec > 14400 or (k - leg_start) >= 120:
+                    legs.append((leg_start, k, is_flight_k))
+                    leg_start = k
+            if leg_start < n_wp:
+                legs.append((leg_start, n_wp, False))
+
+            leg_budgets = []
+            for a, b, is_flt in legs:
+                if b <= a + 1:
+                    leg_budgets.append(0.0)
+                    continue
+                leg_dist_km = float(step_dists_m[a + 1 : b].sum()) / 1000.0
+                disp_km = haversine_m(waypoints[a].lat, waypoints[a].lon, waypoints[b - 1].lat, waypoints[b - 1].lon) / 1000.0
+                eff_km = max(leg_dist_km, disp_km)
+                budget = (0.35 + 1.6 * math.log1p(eff_km)) * args.trip_weight
+                if is_flt:
+                    budget = max(budget, args.flight_weight_base * 0.6) * 1.25
+                leg_budgets.append(budget)
+
+            max_budget = max(leg_budgets) if leg_budgets else 1.0
+            cap_budget = max(max_budget * 0.35, 1.0) if len(legs) > 3 else max_budget
+            weights = np.zeros(n_wp, dtype=np.float64)
+            for (a, b, is_flt), budget in zip(legs, leg_budgets):
+                if b <= a + 1:
+                    continue
+                scaled_budget = min(budget, cap_budget) if not is_flt else min(budget, max_budget)
+                span_d = step_dists_m[a + 1 : b]
+                if float(span_d.sum()) > 1e-6:
+                    shares = span_d / float(span_d.sum())
+                else:
+                    shares = np.full(b - a - 1, 1.0 / (b - a - 1), dtype=np.float64)
+                leg_anchor_lat, leg_anchor_lon = waypoints[a].lat, waypoints[a].lon
+                for idx_s, k in enumerate(range(a + 1, b)):
+                    w = scaled_budget * float(shares[idx_s])
+                    if not is_flt and dwell_radius_m > 0:
+                        dist_anchor = haversine_m(leg_anchor_lat, leg_anchor_lon, waypoints[k].lat, waypoints[k].lon)
+                        if dist_anchor <= dwell_radius_m and step_dists_m[k] < dwell_radius_m:
+                            w *= args.dwell_speedup
+                        else:
+                            leg_anchor_lat, leg_anchor_lon = waypoints[k].lat, waypoints[k].lon
+                    weights[k] = max(w, 1e-4)
+            np.cumsum(weights, out=seg_merc_dist)
         total_pace = max(seg_merc_dist[-1], 1e-9)
         pace_norm = seg_merc_dist / total_pace
 
